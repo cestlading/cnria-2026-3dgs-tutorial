@@ -10,7 +10,7 @@ show_help() {
     cat <<'HELP'
 用法 / Usage
   ./train.sh         # 顯示說明 / Show this help
-  ./train.sh [--downscale FACTOR] [--resume CHECKPOINT.ply] [--opensplat PATH] [dataset-directory] [iterations] [output.ply]
+  ./train.sh [-jobs COUNT] [--downscale FACTOR] [--resume CHECKPOINT.ply] [--opensplat PATH] [dataset-directory] [iterations] [output.ply]
   ./train.sh help    # --help、-h 也可 / --help and -h also work
 
 繁體中文
@@ -20,6 +20,7 @@ show_help() {
   output.ply         輸出檔，預設為 outputs/<資料集名稱>_<步數>.ply。
                      續跑時預設為 outputs/<資料集名稱>_from_<存檔步數>_<最後步數>.ply。
 
+  -jobs COUNT                  設定 LibTorch 的 CPU 運算執行緒數。
   -d, --downscale FACTOR       影像縮小倍率。預設 2，寬高各縮半。1 為原始解析度。
   --resume CHECKPOINT.ply      從本腳本存下的 PLY 續跑。第 250 步存檔會從第 251 步開始。
                               請沿用原本的資料集和縮小倍率。指定的最後步數須大於存檔步數。
@@ -42,6 +43,7 @@ English
   output.ply         Output file. Defaults to outputs/<dataset>_<iterations>.ply.
                      When resuming, defaults to outputs/<dataset>_from_<saved-step>_<final-step>.ply.
 
+  -jobs COUNT                  Set the number of CPU threads for LibTorch operations.
   -d, --downscale FACTOR       Input image downscale factor. The default of 2 halves each dimension.
                               Set it to 1 to keep the original resolution.
   --resume CHECKPOINT.ply      Resume from a PLY saved by this script. A step-250 checkpoint starts at 251.
@@ -68,6 +70,9 @@ English
   # 用附帶資料訓練 3000 步 / Train the included dataset for 3000 steps
   ./train.sh dataset/test_scene
 
+  # 用 2 個 CPU 運算執行緒訓練 / Train with 2 CPU compute threads
+  ./train.sh -jobs 2
+
   # 以原始解析度訓練 / Train at original resolution
   ./train.sh --downscale 1 dataset/test_scene 3000 outputs/test_scene_full_3000.ply
 
@@ -82,14 +87,16 @@ if (( $# == 0 )) || [[ $1 == help || $1 == --help || $1 == -h ]]; then
 fi
 
 downscale=2
+jobs=''
 resume=''
 opensplat=~/3dgs-tools/OpenSplat-1.2.2/build/opensplat
 positionals=()
 while (( $# > 0 )); do
     case "$1" in
-        -d|--downscale|--resume|--opensplat)
+        -jobs|-d|--downscale|--resume|--opensplat)
             [[ -n ${2:-} && $2 != -* ]] || die "Missing value for $1. See ./train.sh help."
             case "$1" in
+                -jobs) jobs="$2" ;;
                 -d|--downscale) downscale="$2" ;;
                 --resume) resume="$2" ;;
                 --opensplat) opensplat="$2" ;;
@@ -121,6 +128,8 @@ dataset="${positionals[0]:-$repo_dir/dataset/test_scene}"
 iterations="${positionals[1]:-3000}"
 
 [[ "$iterations" =~ ^[1-9][0-9]{0,8}$ ]] || die 'Iterations must be a positive integer with up to nine digits.'
+[[ -z "$jobs" || "$jobs" =~ ^[1-9][0-9]{0,8}$ ]] ||
+    die 'Jobs must be a positive integer with up to nine digits.'
 [[ "$downscale" =~ ^[1-9][0-9]*(\.[0-9]+)?$ ]] ||
     die 'The downscale factor must be a number greater than or equal to 1.'
 [[ -x "$opensplat" && -f "$opensplat" ]] ||
@@ -183,6 +192,12 @@ else
     printf 'Training on CPU for %s steps\n' "$iterations"
 fi
 printf 'Dataset: %s\nDownscale factor: %s\nOutput: %s\n' "$dataset" "$downscale" "$output"
+
+# Pass the requested CPU thread count to LibTorch.
+if [[ -n "$jobs" ]]; then
+    export OMP_NUM_THREADS="$jobs" MKL_NUM_THREADS="$jobs"
+fi
+
 "$opensplat" "$dataset" --cpu --center -d "$downscale" -n "$iterations" \
     --refine-every 250 --densify-until "$densify_until" --save-every 250 \
     "${resume_args[@]}" -o "$output"

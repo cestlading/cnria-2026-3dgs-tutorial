@@ -32,6 +32,7 @@ description: Build CPU OpenSplat, train a prepared COLMAP dataset, or resume fro
 ```
 
 - 第一條是 100 步試跑。第二條走預設的 3,000 步。第三條用原始解析度。預設 `--downscale 2` 會將影像寬高各縮半。
+- `./train.sh -jobs 2` 使用附帶資料集訓練 3,000 步，並將 LibTorch 的 CPU 運算執行緒數設為 2。
 - 每 250 步會存一份 PLY，檔名附上步數。輸出名稱應避開已有的 PLY 和同名存檔。
 
 ## 從 PLY 續跑
