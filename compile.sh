@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
+# Stop on failed commands, unset variables, or errors in a pipeline.
 set -euo pipefail
 
+# Print the error to standard error and exit.
 die() {
     printf '%s\n' "$*" >&2
     exit 1
 }
 
-if [[ ${1:-} == --help || ${1:-} == -h ]]; then
+# Show usage and exit before checking build dependencies.
+if [[ ${1:-} == help || ${1:-} == --help || ${1:-} == -h ]]; then
     printf '%s\n' 'Usage: ./compile.sh [--jobs JOBS] [tools-directory]' \
-        'Default: 1 build job, tools directory ~/3dgs-tools'
+        'Default: 1 build job, tools directory ~/3dgs-tools' \
+        '' \
+        'Examples' \
+        '  ./compile.sh                    # Build with the defaults.' \
+        '  ./compile.sh --jobs 2           # Build with two parallel jobs.' \
+        '  ./compile.sh ~/opensplat-tools  # Use a different tools directory.'
     exit 0
 fi
 
+# Use one build job by default, and accept one optional tools directory.
 build_jobs=1
 if [[ ${1:-} == --jobs ]]; then
     [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die '--jobs requires a positive integer.'
@@ -20,10 +29,13 @@ if [[ ${1:-} == --jobs ]]; then
 fi
 (( $# <= 1 )) || die 'Usage: ./compile.sh [--jobs JOBS] [tools-directory]'
 [[ ${1:-} != -* ]] || die "Unknown option: $1. See ./compile.sh --help."
+
+# Check that the required tools are installed before starting.
 for tool in git cmake c++ wget unzip sha256sum flock; do
     command -v "$tool" >/dev/null || die "Missing required tool: $tool"
 done
 
+# Resolve the tools directory and set the OpenSplat and LibTorch versions.
 tools_dir=~/3dgs-tools
 tools_dir="${1:-$tools_dir}"
 mkdir -p -- "$tools_dir"
@@ -32,20 +44,27 @@ source_dir="$tools_dir/OpenSplat-1.2.2"
 torch_dir="$tools_dir/libtorch-2.5.1-cpu"
 revision=688944f01291a1939f688b49feef6936620b47b8
 
+# Allow only one build at a time in this tools directory.
 exec 9>"$tools_dir/.compile.lock"
 flock 9
+
+# Prepare downloads in a temporary directory and remove it on exit.
 stage="$(mktemp -d "$tools_dir/.compile.XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 
+# Clone OpenSplat at the required commit if the checkout is missing.
 if [[ ! -e "$source_dir" && ! -L "$source_dir" ]]; then
     git clone --no-checkout https://github.com/WebODM/OpenSplat.git "$stage/OpenSplat"
     git -C "$stage/OpenSplat" checkout --detach "$revision"
     mv -T -- "$stage/OpenSplat" "$source_dir"
 fi
+
+# Verify that the checkout is at the commit this build expects.
 [[ -e "$source_dir/.git" ]] || die "Expected an OpenSplat checkout at $source_dir"
 [[ "$(git -C "$source_dir" rev-parse HEAD)" == "$revision" ]] ||
     die "Expected OpenSplat commit $revision at $source_dir"
 
+# Download LibTorch if needed and verify the archive before extracting it.
 if [[ ! -e "$torch_dir" && ! -L "$torch_dir" ]]; then
     archive="$stage/libtorch.zip"
     wget --tries=3 --timeout=30 -O "$archive" \
@@ -55,23 +74,29 @@ if [[ ! -e "$torch_dir" && ! -L "$torch_dir" ]]; then
     unzip -q "$archive" -d "$stage"
     mv -T -- "$stage/libtorch" "$torch_dir"
 fi
+
+# Check the installed LibTorch version and its CMake configuration file.
 [[ -f "$torch_dir/share/cmake/Torch/TorchConfig.cmake" &&
    -f "$torch_dir/build-version" &&
    "$(<"$torch_dir/build-version")" == '2.5.1+cpu' ]] ||
     die "Expected LibTorch 2.5.1 CPU at $torch_dir"
 
-# Release the CPU raster buffer even when a render does not run backward.
+# Find the patch that frees the CPU raster buffer after preview renders.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 patch_file="$script_dir/patches/cpu-raster-buffer.patch"
 
+# Skip the patch if Git confirms it is already applied.
 if ! git -C "$source_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
     git -C "$source_dir" apply "$patch_file"
 fi
 
+# Configure and build the CPU release with the selected LibTorch install.
 cmake -S "$source_dir" -B "$source_dir/build" \
     -DCMAKE_PREFIX_PATH="$torch_dir" \
     -DGPU_RUNTIME=CPU \
     -DCMAKE_BUILD_TYPE=Release
 cmake --build "$source_dir/build" --parallel "$build_jobs"
+
+# Run the new executable to check its version and print its path.
 "$source_dir/build/opensplat" --version
 printf 'OpenSplat executable: %s\n' "$source_dir/build/opensplat"
