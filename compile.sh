@@ -9,16 +9,28 @@ die() {
 }
 
 # Show usage and exit before checking build dependencies.
-if [[ ${1:-} == help || ${1:-} == --help || ${1:-} == -h ]]; then
-    printf '%s\n' 'Usage: ./compile.sh [-jobs JOBS] [-dir TOOLS_DIR]' \
+if (( $# == 0 )) || [[ $1 == help || $1 == --help || $1 == -h ]]; then
+    printf '%s\n' 'Usage' \
+        '  ./compile.sh                                  # Show this help.' \
+        '  ./compile.sh build [-jobs JOBS] [-dir TOOLS_DIR]' \
+        '  ./compile.sh rebuild [-jobs JOBS] [-dir TOOLS_DIR]' \
         'Default: 1 build job, tools directory ~/3dgs-tools' \
+        'Rebuild removes OpenSplat and LibTorch from the tools directory before building.' \
         '' \
         'Examples' \
-        '  ./compile.sh                                  # Build with the defaults.' \
+        '  ./compile.sh build                            # Build with the defaults.' \
         '  ./compile.sh -jobs 2                          # Build with two parallel jobs.' \
         '  ./compile.sh -dir ~/opensplat-tools           # Use a different tools directory.' \
-        '  ./compile.sh -jobs 2 -dir ~/opensplat-tools   # Use two jobs and a custom tools directory.'
+        '  ./compile.sh -jobs 2 -dir ~/opensplat-tools   # Use two jobs and a custom tools directory.' \
+        '  ./compile.sh rebuild -jobs 2                  # Reinstall both tools and build with two jobs.'
     exit 0
+fi
+
+# Read the build command before parsing its options.
+build_mode=build
+if [[ $1 == build || $1 == rebuild ]]; then
+    build_mode="$1"
+    shift
 fi
 
 # Read the build options in either order.
@@ -69,6 +81,12 @@ flock 9
 stage="$(mktemp -d "$tools_dir/.compile.XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 
+# Remove the existing OpenSplat checkout and LibTorch install for a clean rebuild.
+if [[ $build_mode == rebuild ]]; then
+    printf 'Removing OpenSplat and LibTorch from %s\n' "$tools_dir"
+    rm -rf -- "$source_dir" "$torch_dir"
+fi
+
 # Clone OpenSplat at the required commit if the checkout is missing.
 if [[ ! -e "$source_dir" && ! -L "$source_dir" ]]; then
     git clone --no-checkout https://github.com/WebODM/OpenSplat.git "$stage/OpenSplat"
@@ -98,14 +116,15 @@ fi
    "$(<"$torch_dir/build-version")" == '2.5.1+cpu' ]] ||
     die "Expected LibTorch 2.5.1 CPU at $torch_dir"
 
-# Find the patch that frees the CPU raster buffer after preview renders.
+# Find the patches for the CPU raster buffer and the SPZ gzip header.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-patch_file="$script_dir/patches/cpu-raster-buffer.patch"
 
-# Skip the patch if Git confirms it is already applied.
-if ! git -C "$source_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
-    git -C "$source_dir" apply "$patch_file"
-fi
+# Skip patches that Git confirms are already applied.
+for patch_file in "$script_dir/patches/cpu-raster-buffer.patch" "$script_dir/patches/spz-gzip-header.patch"; do
+    if ! git -C "$source_dir" apply --reverse --check "$patch_file" 2>/dev/null; then
+        git -C "$source_dir" apply "$patch_file"
+    fi
+done
 
 # Configure and build the CPU release with the selected LibTorch install.
 cmake -S "$source_dir" -B "$source_dir/build" \

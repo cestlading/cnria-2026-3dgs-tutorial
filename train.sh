@@ -25,7 +25,7 @@ show_help() {
                               請沿用原本的資料集和縮小倍率。指定的最後步數須大於存檔步數。
   --opensplat PATH             執行檔路徑，預設 ~/3dgs-tools/OpenSplat-1.2.2/build/opensplat。
 
-  先執行 ./compile.sh，或用 --opensplat 指定已編譯的執行檔。
+  先執行 ./compile.sh build，或用 --opensplat 指定已編譯的執行檔。
   專案附帶的 dataset/test_scene 已有照片和 COLMAP 結果，可直接訓練。
   若要用自己的照片，先完成 COLMAP 重建。資料集須含 images/ 和
   COLMAP 的 cameras.bin、images.bin、points3D.bin。
@@ -48,7 +48,7 @@ English
                               Reuse the original dataset and downscale factor, and set a later final step.
   --opensplat PATH             Executable path. Defaults to ~/3dgs-tools/OpenSplat-1.2.2/build/opensplat.
 
-  Run ./compile.sh first, or use --opensplat to select an existing executable.
+  Run ./compile.sh build first, or use --opensplat to select an existing executable.
   The included dataset/test_scene is ready to train with images and a COLMAP model.
   For your own photos, run COLMAP reconstruction first. The dataset needs
   images/ and COLMAP's cameras.bin, images.bin, and points3D.bin.
@@ -124,7 +124,7 @@ iterations="${positionals[1]:-3000}"
 [[ "$downscale" =~ ^[1-9][0-9]*(\.[0-9]+)?$ ]] ||
     die 'The downscale factor must be a number greater than or equal to 1.'
 [[ -x "$opensplat" && -f "$opensplat" ]] ||
-    die "OpenSplat executable not found at $opensplat. Run $repo_dir/compile.sh or specify --opensplat PATH."
+    die "OpenSplat executable not found at $opensplat. Run $repo_dir/compile.sh build or specify --opensplat PATH."
 [[ -d "$dataset/images" ]] || die "Missing images directory: $dataset/images"
 dataset="$(cd -- "$dataset" && pwd -P)"
 
