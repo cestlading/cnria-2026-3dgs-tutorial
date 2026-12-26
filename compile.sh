@@ -10,25 +10,43 @@ die() {
 
 # Show usage and exit before checking build dependencies.
 if [[ ${1:-} == help || ${1:-} == --help || ${1:-} == -h ]]; then
-    printf '%s\n' 'Usage: ./compile.sh [--jobs JOBS] [tools-directory]' \
+    printf '%s\n' 'Usage: ./compile.sh [-jobs JOBS] [-dir TOOLS_DIR]' \
         'Default: 1 build job, tools directory ~/3dgs-tools' \
         '' \
         'Examples' \
-        '  ./compile.sh                    # Build with the defaults.' \
-        '  ./compile.sh --jobs 2           # Build with two parallel jobs.' \
-        '  ./compile.sh ~/opensplat-tools  # Use a different tools directory.'
+        '  ./compile.sh                                  # Build with the defaults.' \
+        '  ./compile.sh -jobs 2                          # Build with two parallel jobs.' \
+        '  ./compile.sh -dir ~/opensplat-tools           # Use a different tools directory.' \
+        '  ./compile.sh -jobs 2 -dir ~/opensplat-tools   # Use two jobs and a custom tools directory.'
     exit 0
 fi
 
-# Use one build job by default, and accept one optional tools directory.
-build_jobs=1
-if [[ ${1:-} == --jobs ]]; then
-    [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die '--jobs requires a positive integer.'
-    build_jobs="$2"
-    shift 2
-fi
-(( $# <= 1 )) || die 'Usage: ./compile.sh [--jobs JOBS] [tools-directory]'
-[[ ${1:-} != -* ]] || die "Unknown option: $1. See ./compile.sh --help."
+# Read the build options in either order.
+build_jobs=
+tools_dir=
+while (( $# > 0 )); do
+    case "$1" in
+        -jobs)
+            [[ -z "$build_jobs" ]] || die 'Specify -jobs only once.'
+            [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || die '-jobs requires a positive integer.'
+            build_jobs="$2"
+            shift 2
+            ;;
+        -dir)
+            [[ -z "$tools_dir" ]] || die 'Specify the tools directory only once.'
+            [[ -n ${2:-} && $2 != -* ]] || die '-dir requires a tools directory.'
+            tools_dir="$2"
+            shift 2
+            ;;
+        -*)
+            die "Unknown option: $1. See ./compile.sh --help."
+            ;;
+        *)
+            die "Unexpected argument: $1. Use -dir TOOLS_DIR to set the tools directory."
+            ;;
+    esac
+done
+build_jobs="${build_jobs:-1}"
 
 # Check that the required tools are installed before starting.
 for tool in git cmake c++ wget unzip sha256sum flock; do
@@ -36,8 +54,7 @@ for tool in git cmake c++ wget unzip sha256sum flock; do
 done
 
 # Resolve the tools directory and set the OpenSplat and LibTorch versions.
-tools_dir=~/3dgs-tools
-tools_dir="${1:-$tools_dir}"
+tools_dir="${tools_dir:-$HOME/3dgs-tools}"
 mkdir -p -- "$tools_dir"
 tools_dir="$(cd -- "$tools_dir" && pwd -P)"
 source_dir="$tools_dir/OpenSplat-1.2.2"

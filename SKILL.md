@@ -17,7 +17,7 @@ description: Build CPU OpenSplat, train a prepared COLMAP dataset, or resume fro
 
 - 工作坊版本是 OpenSplat 1.2.2（commit `688944f`）和 LibTorch 2.5.1 CPU。腳本固定版本並套用 CPU 預覽的暫存釋放修正。
 - Ubuntu 依賴為 `git cmake build-essential libopencv-dev wget unzip`，以及 `sha256sum` 和 `flock`。第一次下載需要連線 GitHub 和 PyTorch。
-- 預設單工建置，可用 `./compile.sh --jobs 2` 指定平行工數。執行檔預設為 `~/3dgs-tools/OpenSplat-1.2.2/build/opensplat`。若透過 `./compile.sh <工具目錄>` 指定其他位置，訓練時用 `./train.sh --opensplat <執行檔路徑>`。完成後用 `opensplat --version` 驗證。
+- 預設單工建置，可用 `./compile.sh -jobs 2` 指定平行工數。執行檔預設為 `~/3dgs-tools/OpenSplat-1.2.2/build/opensplat`。若透過 `./compile.sh -dir <工具目錄>` 指定其他位置，訓練時用 `./train.sh --opensplat <執行檔路徑>`。完成後用 `opensplat --version` 驗證。
 - 這裡的編譯和訓練腳本都使用 CPU。需要 CUDA 時，另依 OpenSplat 的 CUDA 建置流程處理。
 
 ## 訓練已重建的資料集
